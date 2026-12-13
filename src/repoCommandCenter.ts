@@ -1813,9 +1813,25 @@ export class RepoCommandCenter {
   }
 
   .spin {
+    display: inline-flex;
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    line-height: 0;
+    transform-origin: 50% 50%;
     animation: spin 900ms linear infinite;
   }
+  .spin svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+  }
   @keyframes spin {
+    from { transform: rotate(0deg); }
     to { transform: rotate(360deg); }
   }
   @media (prefers-reduced-motion: reduce) {
