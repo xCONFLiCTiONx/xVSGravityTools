@@ -4,15 +4,18 @@ import * as path from 'path';
 import { execFile } from 'child_process';
 import { execGit } from './gitProcess';
 
-function getXServerConfig(): { host: string; gitRoot: string; adminTarget: string } {
-    const config = vscode.workspace.getConfiguration('xVSGravityTools.xServer');
+const DEFAULT_REPO_HELPER = '/usr/local/sbin/server-git-repo';
+
+function getServerConfig(): { host: string; gitRoot: string; adminTarget: string; repoHelperPath: string } {
+    const config = vscode.workspace.getConfiguration('xVSGravityTools.server');
     const host = (config.get<string>('host') ?? '').trim();
     const gitRoot = ((config.get<string>('gitRoot') ?? '/srv/git').trim() || '/srv/git').replace(/\/+$/, '');
     const adminTarget = (config.get<string>('adminTarget') ?? '').trim();
-    return { host, gitRoot, adminTarget };
+    const repoHelperPath = (config.get<string>('repoHelperPath') ?? DEFAULT_REPO_HELPER).trim() || DEFAULT_REPO_HELPER;
+    return { host, gitRoot, adminTarget, repoHelperPath };
 }
 
-async function promptOpenXServerSettings(settingKey: string, label: string): Promise<void> {
+async function promptOpenServerSettings(settingKey: string, label: string): Promise<void> {
     const choice = await vscode.window.showWarningMessage(
         `${label} is not configured. Set "${settingKey}" in VS Code Settings first.`,
         'Open Settings'
@@ -35,7 +38,7 @@ async function resolveTarget(uri?: vscode.Uri): Promise<string | undefined> {
             target = folders[0].uri.fsPath;
         } else if (folders.length > 1) {
             target = (await vscode.window.showWorkspaceFolderPick({
-                placeHolder: 'Select the project to connect to xServer'
+                placeHolder: 'Select the project to connect to Server'
             }))?.uri.fsPath;
         }
     }
@@ -77,9 +80,9 @@ async function nextBackupRemoteName(repoRoot: string): Promise<string> {
     return `github-${suffix}`;
 }
 
-export function activateXServerRemote(context: vscode.ExtensionContext): void {
+export function activateServerRemote(context: vscode.ExtensionContext): void {
     const command = vscode.commands.registerCommand(
-        'git-management.configureXServerOrigin',
+        'git-management.configureServerOrigin',
         async (uri?: vscode.Uri) => {
             const repoRoot = await resolveTarget(uri);
             if (!repoRoot) return;
@@ -93,8 +96,8 @@ export function activateXServerRemote(context: vscode.ExtensionContext): void {
 
             const suggestedName = getSuggestedRepoName(repoRoot, currentOrigin);
             const repoName = await vscode.window.showInputBox({
-                title: 'Connect project to xServer',
-                prompt: 'Enter the bare repository name on xServer (the .git suffix is added automatically).',
+                title: 'Connect project to Server',
+                prompt: 'Enter the bare repository name on Server (the .git suffix is added automatically).',
                 value: suggestedName,
                 placeHolder: 'Example: Dev-Vault',
                 validateInput: value => {
@@ -107,16 +110,16 @@ export function activateXServerRemote(context: vscode.ExtensionContext): void {
             });
             if (repoName === undefined) return;
 
-            const { host, gitRoot } = getXServerConfig();
+            const { host, gitRoot } = getServerConfig();
             if (!host) {
-                await promptOpenXServerSettings('xVSGravityTools.xServer.host', 'xServer host');
+                await promptOpenServerSettings('xVSGravityTools.server.host', 'Server host');
                 return;
             }
 
             const remoteUrl = `git@${host}:${gitRoot}/${repoName.trim()}.git`;
 
             if (currentOrigin === remoteUrl) {
-                vscode.window.showInformationMessage(`xServer is already configured as origin for ${path.basename(repoRoot)}.`);
+                vscode.window.showInformationMessage(`Server is already configured as origin for ${path.basename(repoRoot)}.`);
                 return;
             }
 
@@ -124,11 +127,11 @@ export function activateXServerRemote(context: vscode.ExtensionContext): void {
             if (currentOrigin) {
                 backupName = await nextBackupRemoteName(repoRoot);
                 const choice = await vscode.window.showWarningMessage(
-                    `This repository already has origin:\n${currentOrigin}\n\nReplace origin with xServer? The existing remote will be preserved as "${backupName}". No commits will be pushed or pulled.`,
+                    `This repository already has origin:\n${currentOrigin}\n\nReplace origin with Server? The existing remote will be preserved as "${backupName}". No commits will be pushed or pulled.`,
                     { modal: true },
-                    'Preserve Existing & Set xServer'
+                    'Preserve Existing & Set Server'
                 );
-                if (choice !== 'Preserve Existing & Set xServer') return;
+                if (choice !== 'Preserve Existing & Set Server') return;
             }
 
             try {
@@ -144,7 +147,7 @@ export function activateXServerRemote(context: vscode.ExtensionContext): void {
                             await runGit(repoRoot, ['remote', 'rename', backupName, 'origin']);
                         } catch {
                             vscode.window.showErrorMessage(
-                                `Could not configure xServer, and automatic rollback failed. The previous origin is preserved as "${backupName}". Error: ${error instanceof Error ? error.message : String(error)}`
+                                `Could not configure Server, and automatic rollback failed. The previous origin is preserved as "${backupName}". Error: ${error instanceof Error ? error.message : String(error)}`
                             );
                             return;
                         }
@@ -153,32 +156,38 @@ export function activateXServerRemote(context: vscode.ExtensionContext): void {
                 }
 
                 vscode.window.showInformationMessage(
-                    `xServer is now origin for ${path.basename(repoRoot)}. Existing remote: ${backupName ?? 'none'}. No files or commits were changed.`
+                    `Server is now origin for ${path.basename(repoRoot)}. Existing remote: ${backupName ?? 'none'}. No files or commits were changed.`
                 );
             } catch (error) {
                 vscode.window.showErrorMessage(
-                    `Could not configure xServer origin: ${error instanceof Error ? error.message : String(error)}`
+                    `Could not configure Server origin: ${error instanceof Error ? error.message : String(error)}`
                 );
             }
         }
     );
 
-    context.subscriptions.push(command, vscode.commands.registerCommand('git-management.deleteXServerRepository', deleteXServerRepository));
+    context.subscriptions.push(command, vscode.commands.registerCommand('git-management.deleteServerRepository', deleteServerRepository));
 }
 
+function runServerAdmin(
+    adminTarget: string,
+    repoHelperPath: string,
+    operation: '--list' | '--delete',
+    repositoryName?: string
+): Promise<string> {
+    if (!/^\/[A-Za-z0-9._\/-]+$/.test(repoHelperPath) || repoHelperPath.includes('..')) {
+        return Promise.reject(new Error('Invalid server repository helper path.'));
+    }
 
-const XSERVER_REPO_HELPER = '/usr/local/sbin/xserver-git-repo';
-
-function runXServerAdmin(adminTarget: string, operation: '--list' | '--delete', repositoryName?: string): Promise<string> {
     if (operation === '--delete' && (!repositoryName ||
         !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(repositoryName) ||
         repositoryName.includes('..') || repositoryName.endsWith('.'))) {
-        return Promise.reject(new Error('Invalid xServer repository name.'));
+        return Promise.reject(new Error('Invalid Server repository name.'));
     }
 
     const remoteCommand = operation === '--list'
-        ? `sudo -n ${XSERVER_REPO_HELPER} --list`
-        : `sudo -n ${XSERVER_REPO_HELPER} --delete '${repositoryName}'`;
+        ? `sudo -n ${repoHelperPath} --list`
+        : `sudo -n ${repoHelperPath} --delete '${repositoryName}'`;
 
     return new Promise((resolve, reject) => {
         execFile(
@@ -203,20 +212,20 @@ function runXServerAdmin(adminTarget: string, operation: '--list' | '--delete', 
     });
 }
 
-async function deleteXServerRepository(): Promise<void> {
-    const { adminTarget, gitRoot } = getXServerConfig();
+async function deleteServerRepository(): Promise<void> {
+    const { adminTarget, gitRoot, repoHelperPath } = getServerConfig();
     if (!adminTarget) {
-        await promptOpenXServerSettings('xVSGravityTools.xServer.adminTarget', 'xServer admin SSH target');
+        await promptOpenServerSettings('xVSGravityTools.server.adminTarget', 'Server admin SSH target');
         return;
     }
 
     let output: string;
     try {
-        output = await runXServerAdmin(adminTarget, '--list');
+        output = await runServerAdmin(adminTarget, repoHelperPath, '--list');
     } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         vscode.window.showErrorMessage(
-            `Could not list repositories on xServer. Verify SSH access for ${adminTarget} and install the xServer Git repository manager. ${detail}`
+            `Could not list repositories on Server. Verify SSH access for ${adminTarget} and install the Server Git repository manager. ${detail}`
         );
         return;
     }
@@ -231,7 +240,7 @@ async function deleteXServerRepository(): Promise<void> {
         );
 
     if (repositories.length === 0) {
-        vscode.window.showInformationMessage('No bare Git repositories were found on xServer.');
+        vscode.window.showInformationMessage('No bare Git repositories were found on Server.');
         return;
     }
 
@@ -239,10 +248,10 @@ async function deleteXServerRepository(): Promise<void> {
         repositories.map(name => ({
             label: name,
             description: `${gitRoot}/${name}.git`,
-            detail: 'xServer bare repository'
+            detail: 'Server bare repository'
         })),
         {
-            title: 'Delete Repository from xServer',
+            title: 'Delete Repository from Server',
             placeHolder: 'Select the server-side repository to permanently delete',
             matchOnDescription: true,
             ignoreFocusOut: true
@@ -252,24 +261,24 @@ async function deleteXServerRepository(): Promise<void> {
 
     const repositoryPath = `${gitRoot}/${selected.label}.git`;
     const confirmation = await vscode.window.showWarningMessage(
-        `Permanently delete this repository from xServer?\n\n${repositoryPath}\n\nThis removes the bare server repository only. Your local working copy and GitHub/other remotes will not be changed. This cannot be undone.`,
+        `Permanently delete this repository from Server?\n\n${repositoryPath}\n\nThis removes the bare server repository only. Your local working copy and GitHub/other remotes will not be changed. This cannot be undone.`,
         { modal: true },
-        'Permanently Delete from xServer'
+        'Permanently Delete from Server'
     );
-    if (confirmation !== 'Permanently Delete from xServer') return;
+    if (confirmation !== 'Permanently Delete from Server') return;
 
     try {
-        const result = await runXServerAdmin(adminTarget, '--delete', selected.label);
+        const result = await runServerAdmin(adminTarget, repoHelperPath, '--delete', selected.label);
         vscode.window.showInformationMessage(
-            `Deleted xServer repository "${selected.label}". Local files and other remotes were not changed.`
+            `Deleted Server repository "${selected.label}". Local files and other remotes were not changed.`
         );
         if (result && !result.includes(`DELETED ${selected.label}`)) {
-            console.log(`[xVSGravityTools] xServer repository deletion response: ${result}`);
+            console.log(`[xVSGravityTools] Server repository deletion response: ${result}`);
         }
     } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         vscode.window.showErrorMessage(
-            `Could not delete xServer repository "${selected.label}": ${detail}`
+            `Could not delete Server repository "${selected.label}": ${detail}`
         );
     }
 }

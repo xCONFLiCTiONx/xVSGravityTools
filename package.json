@@ -300,14 +300,14 @@
         "icon": "$(radio-tower)"
       },
       {
-        "command": "git-management.configureXServerOrigin",
-        "title": "Configure xServer as Origin...",
+        "command": "git-management.configureServerOrigin",
+        "title": "Configure Server as Origin...",
         "category": "Git Management",
         "icon": "$(server)"
       },
       {
-        "command": "git-management.deleteXServerRepository",
-        "title": "Delete Repository from xServer...",
+        "command": "git-management.deleteServerRepository",
+        "title": "Delete Repository from Server...",
         "category": "Git Management",
         "icon": "$(server)"
       },
@@ -447,11 +447,11 @@
       ],
       "xToolsProjectMenu": [
         {
-          "command": "git-management.configureXServerOrigin",
+          "command": "git-management.configureServerOrigin",
           "group": "1_gitManagement@0"
         },
         {
-          "command": "git-management.deleteXServerRepository",
+          "command": "git-management.deleteServerRepository",
           "group": "1_gitManagement@0.5"
         },
         {
@@ -789,20 +789,25 @@
           "default": "",
           "description": "Model name exposed by your OpenAI-compatible inference endpoint to use for commit messages. Leave empty to use the built-in heuristic generator."
         },
-        "xVSGravityTools.xServer.host": {
+        "xVSGravityTools.server.host": {
           "type": "string",
           "default": "",
-          "description": "Hostname or IP address of your xServer Git host (e.g. 192.168.1.50 or xserver)."
+          "description": "Hostname or IP address of your Git server host (e.g. 192.168.1.50 or server)."
         },
-        "xVSGravityTools.xServer.gitRoot": {
+        "xVSGravityTools.server.gitRoot": {
           "type": "string",
           "default": "/srv/git",
-          "description": "Root directory for bare Git repositories on xServer."
+          "description": "Root directory for bare Git repositories on your server."
         },
-        "xVSGravityTools.xServer.adminTarget": {
+        "xVSGravityTools.server.adminTarget": {
           "type": "string",
           "default": "",
-          "description": "SSH user@host target used for xServer repository administration (e.g. user@192.168.1.50)."
+          "description": "SSH user@host target used for server repository administration (e.g. user@192.168.1.50)."
+        },
+        "xVSGravityTools.server.repoHelperPath": {
+          "type": "string",
+          "default": "/usr/local/sbin/server-git-repo",
+          "description": "Path to the remote Git repository admin helper script on your server."
         },
         "gitRepoManager.showCommandCenterOnStartup": {
           "type": "boolean",

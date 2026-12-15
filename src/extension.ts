@@ -7,7 +7,7 @@ import { activateSmartCommit } from './smartCommit';
 import { activateFileTools } from './fileTools';
 import { activateSystemTools } from './systemTools';
 import { auditGlobalGitConfig } from './globalGitConfig';
-import { activateXServerRemote } from './xServerRemote';
+import { activateServerRemote } from './serverRemote';
 import { activateExtensionUpdates } from './extensionUpdates';
 import { disposeAllOwnedGitProcesses } from './gitProcess';
 
@@ -24,7 +24,7 @@ export function activate(context: vscode.ExtensionContext) {
 
     activateScriptRunner(context);
     activateGitManagement(context);
-    activateXServerRemote(context);
+    activateServerRemote(context);
     activateGitRepoManager(context);
     activateHtmlDebugger(context);
     activateSmartCommit(context);
